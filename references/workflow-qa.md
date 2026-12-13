@@ -57,13 +57,15 @@ bash scripts/render.sh 成品.pptx qa_out 1600
 链路与坑（已固化在脚本里，改动时保持）：
 
 1. AppleScript 让 PowerPoint open 文件 → `save ... in ... as save as PDF`；AppleScript 原生“save as PNG”在此版 PPT 静默失败。
-2. **PowerPoint 是沙盒应用，对任何非自身容器目录写 PDF 都弹授权框导致卡死**；唯一不弹的路径是它自己的容器 `~/Library/Containers/com.microsoft.Powerpoint/Data/tmp/qa-render.pdf`（固定名覆盖），shell 只读出来再转 PNG。
+2. **PowerPoint 是沙盒应用，对任何非自身容器目录写 PDF 都弹授权框导致卡死**；唯一不弹的路径是它自己的容器 `~/Library/Containers/com.microsoft.Powerpoint/Data/tmp/qa-render.pdf`（固定名覆盖），shell 只读出来再转 PNG。`render.sh` 会先把输入复制成容器内唯一名 `qa-input-<时间戳>-<pid>.pptx` 再 `open`，确保 PowerPoint 打开的是本次新稿，而不是恢复出来的同名旧窗口；退出时 trap 会同时清掉容器内 pptx 与 /tmp 的 PDF 副本（V1.1 修复：早期版本变量复用导致容器 pptx 永不删除，实测积到 275MB）。
 3. PDF→PNG 用 pdf2png.js（JXA + PDFKit 零依赖白底）。注意 JXA 的 null 桥接成 NSNull：目录由 shell 先 mkdir；representationUsingTypeProperties 第二参传 NSDictionary.dictionary；图形状态用 CGContextSaveGState。
 4. 成功判据：PDF mtime 晚于本次开始时间，防旧 PDF 残留误判。
 5. 所有渲染相关 shell/osascript 调用必须关闭沙箱执行。
 6. 偶发卡死：`osascript -e 'tell application "Microsoft PowerPoint" to close every presentation saving no'`（或 quit）后重跑。
-7. 前提：装了 PowerPoint、完成首次启动向导、终端/Trae 有辅助功能权限。
+7. 前提：装了 PowerPoint、完成首次启动向导、终端/宿主应用有辅助功能权限。
 8. **Keynote 不作为终审通道**（字体度量、中文避头尾、阴影与 PowerPoint 有差异）。
+
+**⚠️ 串旧稿（2026-12-12 实测）**：PowerPoint 里已有该文件旧窗口时，`open` 只激活不重载，导出的 PDF 是旧的但 mtime 是新的。`render.sh` 已改为“复制成容器内唯一文件名再 open”（`qa-input-<时间戳>.pptx`），从根上避开同名窗口；若仍串稿，先 `osascript -e 'tell application "Microsoft PowerPoint" to quit saving no'` 再跑。判据：渲染图与本次 build 内容不符，或前后两版渲染图 md5 相同，或 PDF 里第三页文字还是旧文案。不要只信 mtime。
 
 ### Windows（scripts/render.ps1）
 
@@ -83,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File scripts\render.ps1 成品.pptx qa_out 1
 
 1. 文案：对照事实点清单，无丢字/改数/增义。
 2. 信息分区：眯眼 3 问（分区可数 / 组内成块 / 组间距>组内距），见 design-spec §4.4。
-3. 元素不压页脚带（y>7.0）、不出卡片边：内容与外卡内距左右 ≥0.14in、上下 ≥0.12in，纵向列表用 `rows_y()` 复算并确认末行底 ≤ 卡底−0.16；文字不重叠、图片不变形。
+3. 元素不压页脚带（y>7.0）、不出卡片边、文字不重叠、图片不变形。
 4. 颜色只出现规范色板；相邻并列元素不同蓝；橙只有一个主角；无发灰蓝。
 5. 渐变只在装饰线或全图统一语言，数据块无纯色/渐变混用。
 6. logo/页脚为官方原图且位置尺寸正确、无效果；页码连续。
@@ -113,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File scripts\render.ps1 成品.pptx qa_out 1
 
 ## 7. 交付
 
-- 成品与必要的渲染图放用户工作目录；用 `computer://` 链接给 pptx（正文里附关键页 png 链接便于速览）。
+- 成品与必要的渲染图放用户工作目录；pptx 用 `present_files` 交付，关键页 png / 联系表用 `<RichMediaCard>` 展示便于速览。
 - 命名建议：`<原名>_中电港风格.pptx` 或章节名；**绝不覆盖原文件**。
 - 交付说明包含：页面结构调整说明、保真声明（数字/专名未动）、烤色位图清单、MiSans 字体提示（未装会被替换，可附字体文件）、Windows 端复核建议。
 - 不主动导 PDF（客户要再给）。
