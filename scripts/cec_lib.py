@@ -97,7 +97,7 @@ def add_rect(slide, x, y, w, h, fill=None, line=None, line_w=0.75,
     else: sp.fill.solid(); sp.fill.fore_color.rgb = fill
     if line is None: sp.line.fill.background()
     else: sp.line.color.rgb = line; sp.line.width = Pt(line_w)
-    if shape == MSO_SHAPE.ROUNDED_RECTANGLE:
+    if shape in (MSO_SHAPE.ROUNDED_RECTANGLE, MSO_SHAPE.ROUND_2_SAME_RECTANGLE):
         try: sp.adjustments[0] = radius
         except Exception: pass
     if shadow: soft_shadow(sp)
@@ -140,6 +140,18 @@ def add_text(slide, x, y, w, h, paras, anchor=MSO_ANCHOR.TOP, wrap=True):
 
 def R(text, size=11, bold=False, color=INK):
     return (text, {"size": size, "bold": bold, "color": color})
+
+def ink_ctr(y, size, anchor=MSO_ANCHOR.TOP, h=None, n=1, sp=1.0):
+    """文字首行墨迹中心 y（in）。PowerPoint 实测标定（MiSans，1600px 渲染）：
+    墨迹上缘 = 行盒顶 + 0.017，墨迹高 ≈ 0.96*size。
+    标记（短线/图标/圆点/方块）一律用 mark_y() 算 y，中心才不会随字号漂移。"""
+    lh = sp * 1.2 * size / 72.0
+    top = y + (h - n * lh) / 2.0 if (anchor == MSO_ANCHOR.MIDDLE and h is not None) else y
+    return top + 0.017 + 0.48 * size / 72.0
+
+def mark_y(y, size, d, **kw):
+    """标记上缘 y：让标记中心正好落在文字首行墨迹中心上（d = 标记自身高度）"""
+    return ink_ctr(y, size, **kw) - d / 2.0
 
 def set_gradient(shape, c1, c2, angle=0):
     """仅用于装饰细线（蓝→橙），不要给色块/形状用"""
@@ -832,6 +844,110 @@ def card_num(slide, x, y, w, h, num, fill=BLUE, d=0.58):
              anchor=MSO_ANCHOR.MIDDLE)
 
 
+# ---------- 分区衬底单元（V1.2：白卡是默认底 + 演变）----------
+PAD_MIN = 0.26   # 白卡内边距**最小值**；文字少、卡大时取 2–3 倍
+
+
+def card_in(x, y, w, h, k=1, pad=PAD_MIN):
+    """白卡内容区：返回 (ix, iy, iw, ih)，四边同口径。
+    0.26in 是最小值；k=2 / k=3 即 2 倍 / 3 倍边距（内容少、卡留白多时用）。
+    卡内所有坐标一律从这里起算，不要手写 x+PAD。"""
+    p = pad * k
+    return x + p, y + p, w - 2 * p, h - 2 * p
+
+
+def card_head(slide, x, y, w, h, title, fill=NAVY, head_h=0.52, tsize=14,
+              r=R_CARD, pad=PAD_MIN, sub=None):
+    """彩色头部白卡（白卡的演变）：顶部一条实色头部（白字标题）+ 下方白底内容区。
+    头部上圆下直，与卡同圆角；返回内容区 (ix, iy, iw, ih)，内容一律从这个矩形里排。
+    头部用蓝阶；橙头只在特别强调时用（一页最多一处）。"""
+    card(slide, x, y, w, h, r=r)
+    add_rect(slide, x, y, w, head_h, fill=fill, line=None,
+             shape=MSO_SHAPE.ROUND_2_SAME_RECTANGLE, radius=rr(w, head_h, r))
+    add_text(slide, x + pad, y, w - 2 * pad, head_h,
+             [{"runs": [R(title, tsize, True, WHITE)]}], anchor=MSO_ANCHOR.MIDDLE)
+    if sub:
+        add_text(slide, x + pad, y, w - 2 * pad, head_h,
+                 [{"runs": [R(sub, max(9, tsize - 3), False, WHITE)],
+                   "align": PP_ALIGN.RIGHT}], anchor=MSO_ANCHOR.MIDDLE)
+    return x + pad, y + head_h + pad, w - 2 * pad, h - head_h - 2 * pad
+
+
+def _pic_round(pic, r, w, h):
+    """把图片的裁切框换成圆角矩形（等同 PowerPoint「裁剪为形状 → 圆角矩形」）。"""
+    spPr = pic._element.spPr
+    for tag in ("a:prstGeom", "a:custGeom"):
+        for e in spPr.findall(qn(tag)):
+            spPr.remove(e)
+    geom = spPr.makeelement(qn("a:prstGeom"), {"prst": "roundRect"})
+    av = geom.makeelement(qn("a:avLst"), {})
+    av.append(av.makeelement(qn("a:gd"), {
+        "name": "adj", "fmla": "val %d" % int(round(r / min(w, h) * 100000))}))
+    geom.append(av)
+    xfrm = spPr.find(qn("a:xfrm"))
+    if xfrm is not None:
+        xfrm.addnext(geom)
+    else:
+        spPr.insert(0, geom)
+    return pic
+
+
+def img_card(slide, path, x, y, w, h, r=R_CARD, shadow=True, focus=(0.5, 0.5)):
+    """图片卡：图片本身做成卡片——圆角 + 轻投影，与白卡同一套圆角/阴影语言。
+    用于需要独立边界的纯图片（图带/图墙单格、单张主图、证书）。
+    图片带说明文字或配套内容时（注释不算），不要用本函数，用 card() 垫白底再放图。"""
+    pic = img_cover(slide, path, x, y, w, h, focus)
+    _pic_round(pic, r, w, h)
+    if shadow:
+        card_shadow(pic)
+    return pic
+
+
+def card_bg_image(slide, path, x, y, w, h, r=R_CARD, alpha=0.22,
+                  anchor="right", focus=(0.5, 0.5), dpi=200):
+    """卡内渐变透明底图（文字少、卡内留白特别多时做空间纹理）：
+    图片裁到卡内、四角倒圆，再叠一条线性渐变透明——anchor 指**不透明的那一侧**，
+    向另一侧渐变到 0，文字落在透明一侧不受干扰。
+    底图只做空间纹理，不承担内容表达；一页最多一处；**必须在文字之前绘制**。
+    传的是**要铺底图的矩形**：普通白卡传卡矩形；`card_head` 彩色头部卡传它返回的内容区矩形，
+    不要盖住头部色带。"""
+    from PIL import Image, ImageDraw, ImageChops
+    import tempfile, hashlib
+    im = Image.open(path).convert("RGB")
+    tw, th = im.size
+    target = w / h
+    if tw / th > target:
+        nw = int(th * target)
+        left = max(0, min(tw - nw, int((tw - nw) * focus[0])))
+        im = im.crop((left, 0, left + nw, th))
+    else:
+        nh = int(tw / target)
+        top = max(0, min(th - nh, int((th - nh) * focus[1])))
+        im = im.crop((0, top, tw, top + nh))
+    pw, ph = max(2, int(w * dpi)), max(2, int(h * dpi))
+    im = im.resize((pw, ph), Image.LANCZOS)
+    if anchor in ("top", "bottom"):
+        g = Image.linear_gradient("L").resize((pw, ph), Image.BILINEAR)
+        if anchor == "top":
+            g = g.transpose(Image.FLIP_TOP_BOTTOM)
+    else:
+        g = Image.linear_gradient("L").resize((ph, pw), Image.BILINEAR)
+        g = g.transpose(Image.ROTATE_90 if anchor == "right" else Image.ROTATE_270)
+    g = g.point(lambda v: int(255 * alpha * (v / 255.0) ** 1.5))
+    mask = Image.new("L", (pw, ph), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [0, 0, pw - 1, ph - 1], radius=max(1, int(r * dpi)), fill=255)
+    im.putalpha(ImageChops.multiply(g, mask))
+    cache_dir = os.path.join(tempfile.gettempdir(), "cec_imgcache")
+    os.makedirs(cache_dir, exist_ok=True)
+    key = hashlib.md5(
+        f"bg|{path}|{w:.3f}|{h:.3f}|{r}|{alpha}|{anchor}|{focus}".encode("utf-8")
+    ).hexdigest()[:10]
+    out = os.path.join(cache_dir, f"bg_{key}.png")
+    im.save(out)
+    return slide.shapes.add_picture(out, Inches(x), Inches(y), Inches(w), Inches(h))
+
+
 # ================= 通用页面 helper（V1.1 收编，原先散落在各 build 脚本）=================
 # 收编原则：逻辑只留一份，页面级默认值（note 的 y/高度、ghost 的补白）用参数表达。
 
@@ -1010,8 +1126,10 @@ def outline_numeral(slide, cx, cy, ch, height_in, levels, colors, lw=1.5, px=900
 # 下面是浅蓝和白色交替的底纹。」产出 a:tbl 真表格，双击可改行改列、可粘数据。
 # 表格没有圆角属性，圆角外观由外层白卡提供；不要再用形状拼表。
 def _tbl_borders(cell, sides, color=HAIR, pt=0.75):
-    """重写单元格的四条边：sides 取 'LRTB' 的子集，其余边置无。
-    必须按 schema 顺序（L→R→T→B）插在 fill 之前，否则 PowerPoint 判文件异常。"""
+    """重写单元格的四条边：sides 取 'LRTB' 的子集，其余边显式 noFill。
+    必须按 schema 顺序（L→R→T→B）插在 fill 之前，否则 PowerPoint 判文件异常。
+    2026-12-14 用户拍板：表格左右外侧不要黑线——未设置的边若不写 noFill，
+    会继承主题默认黑边（去掉 tableStyleId 后尤其明显），因此一律显式置空。"""
     tcPr = cell._tc.get_or_add_tcPr()
     for e in list(tcPr):
         if e.tag in (qn('a:lnL'), qn('a:lnR'), qn('a:lnT'), qn('a:lnB')):
@@ -1022,15 +1140,16 @@ def _tbl_borders(cell, sides, color=HAIR, pt=0.75):
             idx = i
             break
     for edge in 'LRTB':
-        if edge not in sides:
-            continue
         ln = tcPr.makeelement(qn('a:ln' + edge),
                               {'w': str(int(pt * 12700)), 'cap': 'flat',
                                'cmpd': 'sng', 'algn': 'ctr'})
-        sf = ln.makeelement(qn('a:solidFill'), {})
-        sf.append(sf.makeelement(qn('a:srgbClr'), {'val': str(color)}))
-        ln.append(sf)
-        ln.append(ln.makeelement(qn('a:prstDash'), {'val': 'solid'}))
+        if edge in sides:
+            sf = ln.makeelement(qn('a:solidFill'), {})
+            sf.append(sf.makeelement(qn('a:srgbClr'), {'val': str(color)}))
+            ln.append(sf)
+            ln.append(ln.makeelement(qn('a:prstDash'), {'val': 'solid'}))
+        else:
+            ln.append(ln.makeelement(qn('a:noFill'), {}))
         tcPr.insert(idx, ln)
         idx += 1
 

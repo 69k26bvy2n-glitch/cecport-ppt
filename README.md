@@ -1,4 +1,4 @@
-# cecport-ppt · 中电港风格 PPT 技能包（精简版 / Tier-2，约 10MB）
+# cecport-ppt · 中电港风格 PPT 技能包
 
 把任意 PPT / Word / PDF / 图片材料重排为中电港 CECport 品牌风格的原生可编辑 PPTX：
 咨询报告信息图风，按内容关系选版式骨架，覆盖架构 / 流程 / 数据图型与大字图片页。
@@ -14,8 +14,11 @@
 
 ## 依赖
 
-- Python 3.9+，`pip install python-pptx`
-- 字体：MiSans（常规 + 粗体）。装到 `~/Library/Fonts`，或用环境变量
+- Python 3.9+：`pip install -r requirements.txt`
+  （`python-pptx` / `svgpathtools` / `Pillow`；仅 `outline_numeral()` 等距空心巨字
+  另需 `numpy` + `opencv-python-headless`）
+- 字体：MiSans（常规 + 粗体）。完整包自带 `assets/fonts/`，跑 `bash scripts/install-fonts.sh`
+  装到 `~/Library/Fonts`（Windows 用 `install-fonts.ps1`）；也可以用环境变量
   `CECPPT_FONT_REG` / `CECPPT_FONT_BOLD` 指向字体文件；缺字体时量宽会降级估算。
 - 渲染 QA（`scripts/render.sh`）只在 **macOS + Microsoft PowerPoint** 下可用：
   PowerPoint 导出 PDF → PDFKit 转 PNG。Windows 用 `scripts/render.ps1`。
@@ -25,40 +28,56 @@
 
 ```
 cecport-ppt/
-├── SKILL.md                  # 入口：规范、红线、流程（V1.1-R9）
+├── SKILL.md                  # 入口：规范、红线、流程（V1.2）
 ├── references/               # 9 篇细则：design-spec / layout-grammar / page-patterns /
 │                             # diagram-grammar / svg-diagram / typography-imagery /
 │                             # replica-skeletons / noncard-fusion / workflow-qa
 ├── scripts/
-│   ├── cec_lib.py            # 组件库：画布常量、header/footer/card、rpoly 圆角多边形、
+│   ├── cec_lib.py            # 组件库：画布常量、header/footer、**分区衬底单元**（card / card_head /
+│   │                         # card_in / img_card / card_bg_image）、rpoly 圆角多边形、
 │   │                         # img_cover、原生 table()、字号与量宽 tw()
 │   ├── cec_pages.py          # 八个参数化复刻页型（战略屋/公式树/KISS/尖顶柱/双鱼骨/行为公式/箭头甘特/KPI 拆解）
 │   ├── cec_svg.py            # SVG → PowerPoint 原生形状
 │   ├── cec_diagram_svg.py    # 鱼骨 / 飞轮 / 桑基 / 漏斗 SVG 生成
+│   ├── audit_layout.py       # 复杂版面机械预检（越界/重叠/遮挡/字号/内边距/标记/字号分布）
 │   ├── render.sh             # macOS QA 渲染（PowerPoint + PDFKit）
 │   ├── render.ps1            # Windows QA 渲染
+│   ├── install-fonts.sh      # 把包内 MiSans 装到 ~/Library/Fonts（macOS）
+│   ├── install-fonts.ps1     # 同上（Windows，装到用户字体目录）
 │   └── pdf2png.js            # PDF → PNG（JXA，零依赖）
-├── assets/                   # 品牌素材：logo / 页脚 / 封面底图 / 83 个双色图标 / 水印
+├── assets/                   # 品牌素材：logo / 页脚 / 封面底图 / 61 个图标（深蓝版 + 白版成对）/
+│                             # 水印；完整包另含 fonts/（MiSans）
 └── examples/                 # 13 套样例的「联系表」预览图（看页型用，不含 pptx 源码）
 ```
 
-## 本包不含什么
+## 发布包
+
+GitHub Release 提供两个包，内容完全相同，只差字体：
+
+| 包 | 体积 | 字体 |
+|---|---|---|
+| `cecport-ppt-skill.zip` | 约 20MB | 含 `assets/fonts/` 的 MiSans |
+| `cecport-ppt-tier2.zip` | 约 10MB | 不含，需自备 MiSans |
+
+两个包都不含：
 
 - `assets/img/` 的 9 张装饰照片（约 23MB，夜仓 / 芯片微距 / SMT 产线等），需要时按
   `references/typography-imagery.md` 的图片规范自行生成或自备。
-- `examples/` 里的整套 pptx 与可跑脚本（完整包约 71MB）；本包只保留联系表，
+- `examples/` 里的整套 pptx 与可跑脚本（完整工作副本约 86MB）；包里只保留联系表，
   用来快速判断页型长相。
 - 项目内的《版式研究总册》等研究稿：那是选型手册，不属于技能运行依赖。
 
 ## 快速上手
 
 1. 读 `SKILL.md`：确认画布 13.333×7.5、边距 0.55、MiSans、蓝白配色 + 橙强调、
-   白卡为默认内容底、禁尖角、卡外只许图片与关系元素。
+   **白卡是最基础的分区衬底单元**（演变/蓝橙特殊衬底/留白装饰/内边距最小值/图片卡）、
+   禁尖角、卡外只许图片与关系元素、同一份 PPT 同正文字号。
 2. 按内容关系选骨架：并列用卡阵、时序用年表 / 阶段轨、层级用层带 / 架构、
    流向用鱼骨 / 桑基 / 泳道，先读 `references/page-patterns.md`。
 3. 用 `cec_lib` 的 helper 落几何，不要自抄常量；字号直接写规范值（正文 14pt）。
 4. 生成后必须渲染目检：`bash scripts/render.sh deck.pptx qa 1400`，逐页看溢出 / 压字 /
-   卡边被裁 / 尖角。
+   卡边被裁 / 尖角；复杂版面再跑 `python3 scripts/audit_layout.py deck.pptx` 做机械预检，
+   然后按 `references/workflow-qa.md` §5.2 做一轮 AI 视觉评审（越界/重叠/遮挡/过小/拥挤/不平衡）。
 
 ## 许可
 
