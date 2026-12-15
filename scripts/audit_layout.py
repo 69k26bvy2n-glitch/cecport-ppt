@@ -10,10 +10,10 @@
   A 文字越界     文字墨迹越出画布 / 压页脚带（y>7.02）
   B 文字重叠     两个文本框墨迹区相交（≥30% 小者面积）
   C 文字被遮挡   后绘制（z-order 更靠前）的实心形状/图片盖住文字墨迹区 ≥40%
-  D 字号过小     run 字号 < --min-cap；正文档（< --min-body）单独计数
-  E 白卡内边距   白卡内内容距卡边 < --pad（0.26 是最小值）
+  D 字号过小     run 字号 < --min-cap（文本框 + 原生表格 run）；正文档（< --min-body）单独计数
+  E 白卡内边距   白卡内内容距卡边 < --pad（0.26 是最小值）；另查中心在卡内却越出卡边的溢出
   F 行首标记对齐 标记中心 vs 文字首行/整块墨迹中心，两者都偏 > --marker
-  G 字号分布     全本 run 字号直方图（人工判断「同一份 PPT 同正文字号」）
+  G 字号分布     全本 run 字号直方图（含表格 run；人工判断「同一份 PPT 同正文字号」）
 
 已知假阳性（都是标准写法，不要为消警改组件）:
   - header() 标题框 w9.90 → x+w=10.71 触发 logo 区告警
@@ -142,6 +142,20 @@ def text_info(sh):
                 size=size, n=n, lh=lh, text=tf.text.replace("\n", "/")[:22])
 
 
+def shape_runs(sh):
+    """遍历文本框和原生表格里的 run；表格没有 has_text_frame，旧版审计会漏掉。"""
+    if sh.has_text_frame:
+        for p in sh.text_frame.paragraphs:
+            for r in p.runs:
+                yield r
+    elif getattr(sh, "has_table", False) and sh.has_table:
+        for row in sh.table.rows:
+            for cell in row.cells:
+                for p in cell.text_frame.paragraphs:
+                    for r in p.runs:
+                        yield r
+
+
 def _is_pageno(txt):
     """页码（'02 / 21'）压页脚带是标准写法，不报"""
     import re
@@ -199,18 +213,15 @@ def main():
 
         # ---- D 字号分布 ----
         for sh in shapes:
-            if not sh.has_text_frame:
-                continue
-            for p in sh.text_frame.paragraphs:
-                for r in p.runs:
-                    if not r.text.strip() or not r.font.size:
-                        continue
-                    pt = r.font.size.pt
-                    sizes[round(pt, 1)] += len(r.text.strip())
-                    if pt < a.min_cap and not _is_pageno(r.text.strip()):
-                        tiny.append((si, pt, r.text[:16]))
-                    elif pt < a.min_body:
-                        bodyish.append((si, pt, r.text[:16]))
+            for r in shape_runs(sh):
+                if not r.text.strip() or not r.font.size:
+                    continue
+                pt = r.font.size.pt
+                sizes[round(pt, 1)] += len(r.text.strip())
+                if pt < a.min_cap and not _is_pageno(r.text.strip()):
+                    tiny.append((si, pt, r.text[:16]))
+                elif pt < a.min_body:
+                    bodyish.append((si, pt, r.text[:16]))
 
         # ---- A 文字越界 ----
         for _, t in texts:
@@ -285,6 +296,16 @@ def main():
                     continue        # 无字色块/发丝线是卡面装饰，贴边不算内容（design-spec §3.1 例外）
                 if x1 - x0 < 0.08 or (x1 - x0) > (cx1 - cx0) or (y1 - y0) > (cy1 - cy0):
                     continue
+                # 溢出：中心落在卡内、边界却越出卡外（旧版只查完全在卡内的内容，会漏）
+                mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+                if cx0 < mx < cx1 and cy0 < my < cy1:
+                    over = max(cx0 - x0, cy0 - y0, x1 - cx1, y1 - cy1)
+                    if over > 0.02:
+                        cnt["E"] += 1
+                        label = sh.text_frame.text[:18].replace("\n", "/") \
+                            if sh.has_text_frame else str(sh.shape_type)
+                        print(f"[E 溢出] P{si} 越出 {over:.2f}in  «{label}»")
+                        continue
                 if not (x0 >= cx0 - 0.02 and y0 >= cy0 - 0.02
                         and x1 <= cx1 + 0.02 and y1 <= cy1 + 0.02):
                     continue

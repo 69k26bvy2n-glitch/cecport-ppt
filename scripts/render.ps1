@@ -45,5 +45,10 @@ try {
     exit 3
 } finally {
     if ($pres) { try { $pres.Close() } catch {} }
-    $app.Quit()
+    # 若 COM 复用了用户已打开的 PowerPoint，Quit 会连带关掉其他演示；只在没有打开文档时退出
+    if ($app) {
+        try {
+            if ($app.Presentations.Count -eq 0) { $app.Quit() }
+        } catch {}
+    }
 }

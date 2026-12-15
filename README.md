@@ -28,7 +28,7 @@
 
 ```
 cecport-ppt/
-├── SKILL.md                  # 入口：规范、红线、流程（V1.2）
+├── SKILL.md                  # 入口：规范、红线、流程（V1.2，含 2026-12-15 修复补丁）
 ├── references/               # 9 篇细则：design-spec / layout-grammar / page-patterns /
 │                             # diagram-grammar / svg-diagram / typography-imagery /
 │                             # replica-skeletons / noncard-fusion / workflow-qa
@@ -47,7 +47,7 @@ cecport-ppt/
 │   └── pdf2png.js            # PDF → PNG（JXA，零依赖）
 ├── assets/                   # 品牌素材：logo / 页脚 / 封面底图 / 61 个图标（深蓝版 + 白版成对）/
 │                             # 水印；完整包另含 fonts/（MiSans）
-└── examples/                 # 13 套样例的「联系表」预览图（看页型用，不含 pptx 源码）
+└── examples/                 # 14 套样例的「联系表」预览图（看页型用，不含 pptx 源码）
 ```
 
 ## 发布包
@@ -61,7 +61,7 @@ GitHub Release 提供两个包，内容完全相同，只差字体：
 
 两个包都不含：
 
-- `assets/img/` 的 9 张装饰照片（约 23MB，夜仓 / 芯片微距 / SMT 产线等），需要时按
+- `assets/img/` 的 14 张配图（约 23MB，夜仓 / 芯片微距 / SMT 产线等），需要时按
   `references/typography-imagery.md` 的图片规范自行生成或自备。
 - `examples/` 里的整套 pptx 与可跑脚本（完整工作副本约 86MB）；包里只保留联系表，
   用来快速判断页型长相。
@@ -74,7 +74,7 @@ GitHub Release 提供两个包，内容完全相同，只差字体：
    禁尖角、卡外只许图片与关系元素、同一份 PPT 同正文字号。
 2. 按内容关系选骨架：并列用卡阵、时序用年表 / 阶段轨、层级用层带 / 架构、
    流向用鱼骨 / 桑基 / 泳道，先读 `references/page-patterns.md`。
-3. 用 `cec_lib` 的 helper 落几何，不要自抄常量；字号直接写规范值（正文 14pt）。
+3. 用 `cec_lib` 的 helper 落几何，不要自抄常量；字号直接写规范值（普通稿正文 14pt；密集参数稿可全本改用 Compact 10.5pt，见 `SKILL.md` §3）。
 4. 生成后必须渲染目检：`bash scripts/render.sh deck.pptx qa 1400`，逐页看溢出 / 压字 /
    卡边被裁 / 尖角；复杂版面再跑 `python3 scripts/audit_layout.py deck.pptx` 做机械预检，
    然后按 `references/workflow-qa.md` §5.2 做一轮 AI 视觉评审（越界/重叠/遮挡/过小/拥挤/不平衡）。

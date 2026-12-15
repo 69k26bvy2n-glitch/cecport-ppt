@@ -61,7 +61,9 @@ def fishbone(w_in, h_in, head, cats, spine_color=NAVY):
     o.append(f'<path d="M {sx0:.1f} {sy:.1f} L {sx1:.1f} {sy:.1f}" '
              f'stroke="{spine_color}" stroke-width="3.2" fill="none" stroke-linecap="round"/>')
     # 尾鳍
-    o.append(f'<path d="M {sx0:.1f} {sy:.1f} l -13 -11 l 4 11 l -4 11 Z" fill="{spine_color}"/>')
+    # 尾鳍改成圆头尾钮：去掉尖角多边形，符合全局禁尖角规
+    o.append(f'<ellipse cx="{sx0 - 4:.1f}" cy="{sy:.1f}" rx="10" ry="18" '
+             f'fill="{spine_color}"/>')
     # 结果头
     hx = sx1 + 6
     o.append(_rr(hx, sy - 30, head_w, 60, 7, spine_color))

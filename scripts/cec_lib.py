@@ -197,7 +197,14 @@ def _ln(shape):
 def set_dash(shape, val="dash"):
     """流程虚线：a:prstDash（dash/dashDot 等）。"""
     el = _ln(shape)
-    el.append(el.makeelement(qn("a:prstDash"), {"val": val}))
+    for c in el.findall(qn("a:prstDash")):
+        el.remove(c)
+    child = el.makeelement(qn("a:prstDash"), {"val": val})
+    # schema 顺序：fill → prstDash → round/bevel/miter → headEnd/tailEnd
+    later = {qn("a:round"), qn("a:bevel"), qn("a:miter"),
+             qn("a:headEnd"), qn("a:tailEnd")}
+    idx = next((i for i, c in enumerate(el) if c.tag in later), len(el))
+    el.insert(idx, child)
 
 def set_arrow(shape, head=False, tail=False):
     """三角箭头。坑：a:headEnd 装饰画线起点、a:tailEnd 才在画线终点；
@@ -205,9 +212,18 @@ def set_arrow(shape, head=False, tail=False):
     双向流 head+tail 同开。"""
     el = _ln(shape)
     if head:
-        el.append(el.makeelement(qn("a:headEnd"),
-            {"type": "triangle", "w": "med", "len": "med"}))
+        for c in el.findall(qn("a:headEnd")):
+            el.remove(c)
+        child = el.makeelement(qn("a:headEnd"),
+            {"type": "triangle", "w": "med", "len": "med"})
+        tail_el = el.find(qn("a:tailEnd"))
+        if tail_el is not None:
+            el.insert(list(el).index(tail_el), child)
+        else:
+            el.append(child)
     if tail:
+        for c in el.findall(qn("a:tailEnd")):
+            el.remove(c)
         el.append(el.makeelement(qn("a:tailEnd"),
             {"type": "triangle", "w": "med", "len": "med"}))
 
@@ -301,7 +317,7 @@ def header(slide, title, kicker=None):
     bar = add_rect(slide, ML + 0.02, 0.40, 0.07, 0.72, fill=BLUE, radius=0.5)
     set_gradient(bar, BLUE, ORANGE, angle=90)
     add_text(slide, ML + 0.26, 0.36, 9.9, 0.52,
-             [{"runs": [R(title, 23, True, NAVY)]}], anchor=MSO_ANCHOR.MIDDLE)
+             [{"runs": [R(title, 26, True, NAVY)]}], anchor=MSO_ANCHOR.MIDDLE)
     if kicker:
         add_text(slide, ML + 0.26, 0.90, 9.0, 0.28,
                  [{"runs": [R(kicker, 10.5, False, MUTE)]}],
@@ -355,12 +371,12 @@ def chip(slide, x, y, d, glyph, fill=BLUE, gsize=12):
              anchor=MSO_ANCHOR.MIDDLE)
 
 def tag(slide, x, y, text, fill=TINT, color=BLUE, w=None, size=11):
-    tw = w if w else (0.18 + len(text) * size * 0.013)
-    add_rect(slide, x, y, tw, 0.26, fill=fill, radius=0.5)
-    add_text(slide, x, y - 0.005, tw, 0.26,
+    width = w if w else (tw(text, size, True) + 0.20)
+    add_rect(slide, x, y, width, 0.26, fill=fill, radius=0.5)
+    add_text(slide, x, y - 0.005, width, 0.26,
              [{"runs": [R(text, size, True, color)], "align": PP_ALIGN.CENTER}],
              anchor=MSO_ANCHOR.MIDDLE)
-    return tw
+    return width
 
 # ================= 版面骨架基元（2026-12-12 版式学习）=================
 # 设计意图：把「页」从「一张卡」里解放出来。先选骨架（分栏/年表/阶梯/辐射/层带/
@@ -565,7 +581,7 @@ def columns(slide, x, y, w, h, n, gap=0.32, rule=True, color=HAIR):
     return list(zip(xs, [cw] * n))
 
 
-def figure_band(slide, x, y, w, h, items, num_size=44, color=BLUE,
+def figure_band(slide, x, y, w, h, items, num_size=48, color=BLUE,
                 label_color=SUB, rules=True, gap=0.26, unit_size=16, label_size=13):
     """数字带：3–5 个大数字横排 + 标签，细竖线分隔，无卡片。
     items = [(数字, 单位, 标签)]；数字与单位同基线，标签在下。"""
@@ -1094,7 +1110,10 @@ def outline_numeral(slide, cx, cy, ch, height_in, levels, colors, lw=1.5, px=900
     依赖 cv2 + numpy + PIL。"""
     import cv2, numpy as np
     from PIL import Image, ImageDraw, ImageFont
-    fp = os.path.expanduser("~/Library/Fonts/MiSans-Bold.ttf")
+    fp = _find_font(True) or _find_font(False)
+    if not fp:
+        raise FileNotFoundError(
+            "outline_numeral: 未找到 MiSans 字体，请安装字体或设置 CECPPT_FONT_REG / CECPPT_FONT_BOLD")
     img = Image.new("L", (px * 2, px * 2), 0)
     ImageDraw.Draw(img).text((px // 2, px // 2), ch,
                              font=ImageFont.truetype(fp, px), fill=255)
@@ -1109,7 +1128,7 @@ def outline_numeral(slide, cx, cy, ch, height_in, levels, colors, lw=1.5, px=900
         m = (dist >= max(1, int(round(lv / sc)))).astype("uint8")
         if not m.any():
             continue
-        res = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        res = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
         cnts = res[0] if len(res) == 2 else res[1]
         for c in cnts:
             c = cv2.approxPolyDP(c, 1.2, True).reshape(-1, 2)
@@ -1156,7 +1175,7 @@ def _tbl_borders(cell, sides, color=HAIR, pt=0.75):
 
 def table(slide, x, y, colw, rows, head=True, rh=0.44, hh=0.52, fs=13, hfs=13,
           aligns=None, head_align=None, head_fill=NAVY, band=None,
-          line=HAIR, pad=0.10, bold_col0=False, first_col_color=INK,
+          line=HAIR, pad=0.10, bold_col0=True, first_col_color=INK,
           name=None):
     """原生表格。colw=列宽（英寸）列表；rows=行列表，首行为表头；
     aligns：每列对齐 'l'/'c'/'r'，默认首列左、其余左；band=(浅蓝, 白) 交替底。

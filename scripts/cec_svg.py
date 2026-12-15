@@ -458,13 +458,28 @@ def _preprocess(items, idmap):
 
 
 # ---------- 收集图元 ----------
+def _svg_viewport(el):
+    """嵌套 <svg> 的视口矩阵：translate(x,y) * scale(w/vbw,h/vbh) * translate(-vx,-vy)。"""
+    x, y = _num(el.get('x')), _num(el.get('y'))
+    vb = el.get('viewBox')
+    if vb:
+        v = [float(t) for t in re.split(r'[,\s]+', vb.strip()) if t]
+        vx, vy, vw, vh = v
+        w = _num(el.get('width'), vw)
+        h = _num(el.get('height'), vh)
+        sx = w / vw if vw else 1.0
+        sy = h / vh if vh else 1.0
+        return _mat_mul((1, 0, 0, 1, x, y),
+                        _mat_mul((sx, 0, 0, sy, 0, 0), (1, 0, 0, 1, -vx, -vy)))
+    return (1, 0, 0, 1, x, y)
+
+
 def _walk(el, mat, st, out, idmap=None):
     tag = etree.QName(el).localname
     m = _mat_mul(mat, _parse_transform(el.get('transform')))
     if tag == 'svg':
-        # 嵌套 svg 的 x/y 是新视口原点
-        sx, sy = _num(el.get('x')), _num(el.get('y'))
-        if sx or sy: m = _mat_mul(m, (1, 0, 0, 1, sx, sy))
+        # 嵌套 svg：x/y + viewBox 偏移与缩放
+        m = _mat_mul(m, _svg_viewport(el))
     s = _style(el, st)
     if tag == 'g' or tag == 'svg':
         for ch in el:
@@ -520,6 +535,27 @@ def _set_line(spPr, col, alpha, w_pt, cap=None, dash=None):
     if dash:
         d = etree.SubElement(ln, qn('a:prstDash')); d.set('val', 'dash')
     etree.SubElement(ln, qn('a:round'))
+
+
+def _shape_alpha(shape, fill_alpha=None, line_alpha=None):
+    """给 prstGeom 分支补上 SVG 的 fill-opacity / stroke-opacity。"""
+    spPr = shape._element.spPr
+
+    def put(sf, a):
+        if sf is None or a is None or a >= 0.999:
+            return
+        clr = sf.find(qn('a:srgbClr'))
+        if clr is None:
+            return
+        for e in clr.findall(qn('a:alpha')):
+            clr.remove(e)
+        clr.append(clr.makeelement(
+            qn('a:alpha'), {'val': str(int(max(0.0, min(1.0, a)) * 100000))}))
+
+    put(spPr.find(qn('a:solidFill')), fill_alpha)
+    ln = spPr.find(qn('a:ln'))
+    if ln is not None:
+        put(ln.find(qn('a:solidFill')), line_alpha)
 
 
 def _freeform_xml(slide, subs, ox, oy, sx, sy, name):
@@ -587,15 +623,17 @@ _has_fill = False
 
 
 def _rect_boxes(items):
-    """收集所有轴对齐矩形（SVG 坐标系），用于文字自适应"""
+    """收集所有闭合图形的外接框（SVG 坐标系），用于文字自适应。"""
     boxes = []
     for kind, el, m, st in items:
-        if kind != 'geom' or etree.QName(el).localname != 'rect': continue
-        if abs(m[1]) > 1e-6 or abs(m[2]) > 1e-6: continue   # 旋转过的跳过
-        x0, y0 = _apply(m, _num(el.get('x')), _num(el.get('y')))
-        x1, y1 = _apply(m, _num(el.get('x')) + _num(el.get('width')),
-                        _num(el.get('y')) + _num(el.get('height')))
-        boxes.append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+        if kind != 'geom':
+            continue
+        for closed, pts in _polys(el, m):
+            if not closed or len(pts) < 3:
+                continue
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            boxes.append((min(xs), min(ys), max(xs), max(ys)))
     return boxes
 
 
@@ -630,7 +668,7 @@ def svg_draw(slide, svg_text, x, y, w, h=None, name_prefix='SVG', text_font='MiS
     base = _style(root, {})
     for ch in root:
         if isinstance(ch.tag, str):
-            _walk(ch, (1, 0, 0, 1, 0, 0), base, items, idmap)
+            _walk(ch, (1, 0, 0, 1, -vx, -vy), base, items, idmap)
     if drop_bg:
         items = [it for it in items
                  if not (it[0] == 'geom' and _is_bg(it[1], vw, vh, vx, vy))]
@@ -650,7 +688,7 @@ def svg_draw(slide, svg_text, x, y, w, h=None, name_prefix='SVG', text_font='MiS
             bold = (str(st.get('font-weight', '')) in ('bold', '700', '800', '900')
                     or 'text-bold' in (el.get('class') or ''))
             # 用估宽给文本框，靠对齐实现 anchor
-            from cec_lib import tw
+            from cec_lib import tw, set_font
             pt = fs * kx * 72          # SVG 单位→英寸→pt
             # D2 等工具按自带字体算框宽，换 MiSans 后可能撑破：按最小外接矩形收字号
             if boxes:
@@ -685,9 +723,8 @@ def svg_draw(slide, svg_text, x, y, w, h=None, name_prefix='SVG', text_font='MiS
             p.alignment = {'start': PP_ALIGN.LEFT, 'middle': PP_ALIGN.CENTER,
                            'end': PP_ALIGN.RIGHT}.get(anchor, PP_ALIGN.LEFT)
             r = p.add_run(); r.text = content
-            r.font.size = Pt(round(pt, 1)); r.font.bold = bold
-            r.font.name = text_font
-            r.font.color.rgb = RGBColor.from_string(col or '202936')
+            set_font(r, round(pt, 1), bold, RGBColor.from_string(col or '202936'),
+                     latin=text_font, ea=text_font)
             made.append(tb)
             continue
 
@@ -729,6 +766,7 @@ def svg_draw(slide, svg_text, x, y, w, h=None, name_prefix='SVG', text_font='MiS
             if lc:
                 sh.line.color.rgb = RGBColor.from_string(lc); sh.line.width = Pt(lw)
             else: sh.line.fill.background()
+            _shape_alpha(sh, fa, la)
             made.append(sh); continue
         if tag == 'rect' and (el.get('rx') or el.get('ry')) and _is_axis_aligned(m):
             xs = [c for segs in tsubs for s in segs if s[0] != 'Z' for c in s[1::2]]
@@ -746,6 +784,7 @@ def svg_draw(slide, svg_text, x, y, w, h=None, name_prefix='SVG', text_font='MiS
             if lc:
                 sh.line.color.rgb = RGBColor.from_string(lc); sh.line.width = Pt(lw)
             else: sh.line.fill.background()
+            _shape_alpha(sh, fa, la)
             made.append(sh); continue
 
         res = _freeform_xml(slide, tsubs, x, y, kx, ky, f'{name_prefix} {i+1}')

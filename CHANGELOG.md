@@ -4,6 +4,19 @@
 > 新增 R10 / R11 两轮硬规，并按用户口述新规把技能整体整理一遍。
 > V1.2 段按「相对 V1.1 变了什么」组织，V1.1 段按「相对 V1.0 变了什么」组织。
 
+## 2026-12-15 · V1.2 补丁（审查修复，不升版）
+
+> 针对 2026-12-15 技能审查报告修的代码、样例与文档缺陷；主规则不变，仍为 V1.2。
+
+- **组件修复**：`header()` 标题 23→26pt（与 design-spec 一致）；`tag()` 改用 `tw()` 量宽；`figure_band()` 数字默认 44→48pt；`table()` 首列默认加粗；`outline_numeral()` 不再写死字体路径并补数字内孔；`set_dash` / `set_arrow` 改幂等式，重调不会重复写 XML。
+- **SVG 解析**：`cec_svg` 支持嵌套 `<svg>` viewBox 偏移与缩放、根 viewBox 原点偏移、fill-opacity/stroke-opacity；`<text>` 补 `a:ea` 与中文 lang；文字 autofit 的外接框覆盖所有闭合几何。
+- **审计**：`audit_layout.py` 纳入原生表格 run 的字号统计；补充「中心在卡内但越出卡边」的溢出检查；文档中的 `--pad 0.20` 更正为默认 0.26。
+- **样例**：修 `type_image2` 的路径/资产回退/输出目录，修 7 个脚本的写死用户路径；`layout_skeleton_demo`、`newdiagram_study` 清掉 PENTAGON / ISOSCELES_TRIANGLE / DIAMOND 尖角件；新增 `replica3_study`（第三批六页型）与 `type_image_study` 第二轮联系表；`assets/img/ui-dashboard.png` 补齐。
+- **图形**：`cec_diagram_svg` 鱼骨尾鳍改成圆头尾钮，去掉尖角多边形；D2/D3 的判定菱形、箭头 head、弦带节点作为引擎原几何登记为例外，D3 弦图页标成「引擎演示（非选型推荐）」并写入选型提醒。
+- **文档**：清除「每 3–4 页至少一页零卡」「先问要不要卡」等与 V1.2 白卡默认底冲突的旧句；修 `replica-skeletons` 的战略屋/公式树/KISS 几何常量；同步六份口径、50 页总册、14 套样例；新登记 **Compact 高密度参数稿** 字号档（BODY 10.5 / 表 9–10 / CAPTION 9）。
+- **渲染器**：`render.sh` 在导出前校验活动演示名，只有本次容器副本才保存/关闭；`render.ps1` 只在没有打开文档时退出 PowerPoint。macOS 侧已实渲染验证。
+- **同步**：技能 + 五个工程目录的 `cec_lib.py` 统一 md5 `ff91f2516f5a3eb316793b9542650a4c`，`cec_svg.py` 统一 `6e154db02195cf70f35cec0bca4b4605`，`cec_diagram_svg.py` 统一 `ca9233b14a150b2dacfc9975ca0add03`；`audit_layout.py` md5 `d4c636b976d60c60588f47c8bdf677e7`；`CHANGELOG.md` 补回技能工作副本并随发布仓库提供。
+
 ## V1.2 · 2026-12-14（分区衬底单元体系 + 技能整体整理）
 
 > 相对 V1.1（R9）新增 R10 / R11 两轮硬规，并按用户口述新规把技能整体整理一遍。
