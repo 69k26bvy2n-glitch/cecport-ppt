@@ -7,6 +7,7 @@ DEST="$HOME/Library/Fonts"
 
 if [ ! -d "$SRC" ]; then
   echo "未找到字体目录：$SRC" >&2
+  echo "本包可能是不含字体的精简版（tier2）；请使用含字体包，或自行安装 MiSans。" >&2
   exit 1
 fi
 

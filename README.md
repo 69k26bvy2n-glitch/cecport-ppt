@@ -56,8 +56,10 @@ GitHub Release 提供两个包，内容完全相同，只差字体：
 
 | 包 | 体积 | 字体 |
 |---|---|---|
-| `cecport-ppt-skill.zip` | 约 20MB | 含 `assets/fonts/` 的 MiSans |
-| `cecport-ppt-tier2.zip` | 约 10MB | 不含，需自备 MiSans |
+| `cecport-ppt-skill.zip` | 约 21MB | 含 `assets/fonts/` 的 MiSans |
+| `cecport-ppt-tier2.zip` | 约 11MB | 不含，需自备 MiSans |
+
+tier2 仍带 `install-fonts.sh/.ps1`，但包内没有字体目录；脚本会先检测并提示改用含字体包或自行安装 MiSans。
 
 两个包都不含：
 

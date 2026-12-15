@@ -4,6 +4,7 @@ $dest = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts"
 
 if (-not (Test-Path $src)) {
   Write-Error "未找到字体目录：$src"
+  Write-Host "本包可能是不含字体的精简版（tier2）；请使用含字体包，或自行安装 MiSans。"
   exit 1
 }
 

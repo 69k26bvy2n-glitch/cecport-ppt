@@ -583,7 +583,7 @@ def columns(slide, x, y, w, h, n, gap=0.32, rule=True, color=HAIR):
 
 def figure_band(slide, x, y, w, h, items, num_size=48, color=BLUE,
                 label_color=SUB, rules=True, gap=0.26, unit_size=16, label_size=13):
-    """数字带：3–5 个大数字横排 + 标签，细竖线分隔，无卡片。
+    """数字带：3–5 个大数字横排 + 标签，细竖线分隔；骨架自身不生成卡片，页面用白卡承托。
     items = [(数字, 单位, 标签)]；数字与单位同基线，标签在下。"""
     n = len(items)
     cw = (w - gap * (n - 1)) / n
@@ -602,7 +602,7 @@ def figure_band(slide, x, y, w, h, items, num_size=48, color=BLUE,
 
 def timeline_matrix(slide, x, y, w, h, rows, head_h=0.58, gap=0.26,
                     head_fill=TINT, head_color=NAVY, body=14):
-    """年表矩阵：按期分列，年份做表头带，事件直接排在列里，无卡片。
+    """年表矩阵：按期分列，年份做表头带，事件直接排在列里；骨架自身不生成卡片，页面用白卡承托。
     rows = [[(期次, [事件行...]), ...], ...]；支持 1–2 行（8 期用 2×4）。"""
     n = max(len(r) for r in rows)
     cw = (w - gap * (n - 1)) / n
@@ -695,7 +695,7 @@ def concentric(slide, cx, cy, center_d, mid_d, outer_d, center_title,
 
 
 def hub_spoke(slide, cx, cy, d, center_title, center_sub=None, icon=None, items=None):
-    """中心辐射：中心圆 + 四角卫星圆，细引线折到四角文字块；无卡片。
+    """中心辐射：中心圆 + 四角卫星圆，细引线折到四角文字块；骨架自身不生成卡片，页面用白卡承托。
     items = [dict(title, desc, icon, pos='NW'/'NE'/'SW'/'SE')]。"""
     r = d / 2
     add_rect(slide, cx - r, cy - r, d, d, fill=NAVY, shape=MSO_SHAPE.OVAL)
@@ -769,7 +769,7 @@ def layer_bands(slide, x, y, w, h, layers, gap=0.10, tag_w=2.15):
 
 def vs_split(slide, left, right, vs_text="VS", split_x=None, top=1.30, bottom=6.92):
     """分屏对比：左白右浅蓝两块通栏版面，中间一条发丝线 + 橙色 VS 圆。
-    不是两张卡，是两种立场各占半张纸。left/right = dict(title, en, items=[(num,title,desc)])。"""
+    是两种立场各占半张纸的骨架，不是预设的两张卡；页面用白卡承托。left/right = dict(title, en, items=[(num,title,desc)])。"""
     sx = split_x if split_x is not None else W / 2
     add_rect(slide, sx, top, W - sx, bottom - top, fill=TINT, shape=MSO_SHAPE.RECTANGLE)
     vrule(slide, sx, top, bottom - top, HAIR, 1.0)
@@ -796,7 +796,7 @@ def vs_split(slide, left, right, vs_text="VS", split_x=None, top=1.30, bottom=6.
 
 def matrix_table(slide, x, y, w, h, first_col, cols, rows, dim_w=2.05,
                  head_fill=NAVY, highlight=None):
-    """矩阵表：实色表头 + 发丝行线 + 首列浅底，整表不装外卡。
+    """矩阵表：实色表头 + 发丝行线 + 首列浅底；骨架自身不生成白卡，页面用白卡承托。
     rows = [(维度, [值...])]；highlight 为要高亮的列序号（浅橙底）。"""
     m = len(cols)
     cw = (w - dim_w) / m
