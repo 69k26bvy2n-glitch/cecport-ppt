@@ -2,6 +2,7 @@
 
 把任意 PPT / Word / PDF / 图片材料重排为中电港 CECport 品牌风格的原生可编辑 PPTX：
 咨询报告信息图风，按内容关系选版式骨架，覆盖架构 / 流程 / 数据图型与大字图片页。
+V2.1 新增**强度三档配额 + 招式卡库（37 招）+ 装饰负面清单**：不用整页模版，也避免产出全是「白卡配段落」。
 
 ## 安装
 
@@ -28,8 +29,8 @@
 
 ```
 cecport-ppt/
-├── SKILL.md                  # 入口：规范、红线、流程（V1.2，含 2026-12-15 修复补丁）
-├── references/               # 9 篇细则：design-spec / layout-grammar / page-patterns /
+├── SKILL.md                  # 入口：规范、红线、流程（V2.1）
+├── references/               # 10 篇细则：moves（招式与配额）/ design-spec / layout-grammar / page-patterns /
 │                             # diagram-grammar / svg-diagram / typography-imagery /
 │                             # replica-skeletons / noncard-fusion / workflow-qa
 ├── scripts/
@@ -39,7 +40,7 @@ cecport-ppt/
 │   ├── cec_pages.py          # 八个参数化复刻页型（战略屋/公式树/KISS/尖顶柱/双鱼骨/行为公式/箭头甘特/KPI 拆解）
 │   ├── cec_svg.py            # SVG → PowerPoint 原生形状
 │   ├── cec_diagram_svg.py    # 鱼骨 / 飞轮 / 桑基 / 漏斗 SVG 生成
-│   ├── audit_layout.py       # 复杂版面机械预检（越界/重叠/遮挡/字号/内边距/标记/字号分布）
+│   ├── audit_layout.py       # 复杂版面机械预检（越界/重叠/遮挡/字号/内边距/标记/字号分布/H 组织层候选）
 │   ├── render.sh             # macOS QA 渲染（PowerPoint + PDFKit）
 │   ├── render.ps1            # Windows QA 渲染
 │   ├── install-fonts.sh      # 把包内 MiSans 装到 ~/Library/Fonts（macOS）
@@ -72,14 +73,15 @@ tier2 仍带 `install-fonts.sh/.ps1`，但包内没有字体目录；脚本会�
 ## 快速上手
 
 1. 读 `SKILL.md`：确认画布 13.333×7.5、边距 0.55、MiSans、蓝白配色 + 橙强调、
-   **白卡是最基础的分区衬底单元**（演变/蓝橙特殊衬底/留白装饰/内边距最小值/图片卡）、
-   禁尖角、卡外只许图片与关系元素、同一份 PPT 同正文字号。
-2. 按内容关系选骨架：并列用卡阵、时序用年表 / 阶段轨、层级用层带 / 架构、
-   流向用鱼骨 / 桑基 / 泳道，先读 `references/page-patterns.md`。
+   **白卡是最基础的分区衬底单元（只是底，不是版式本身）**、**L1 白卡段落平铺页 ≤10% 且不连续**、
+   L2 结构承载为默认、L3 视觉重心每 3–4 页一次；禁尖角、卡外只许图片与关系元素、同份 PPT 同正文字号。
+2. 先判强度档与招式（`references/moves.md` §4 37 招）：并列优先 E1 标签行清单 / E2 图标网格 / E5 无框分栏
+   （**不默认摆卡阵**），时序用 B 类年表 / 阶段轨，层级用 C1 层带 / C2 战略屋，流向用 D 类鱼骨 / 桑基 / 泳道；
+   页序表自检配额通过后再查 `references/page-patterns.md` 落几何。
 3. 用 `cec_lib` 的 helper 落几何，不要自抄常量；字号直接写规范值（普通稿正文 14pt；密集参数稿可全本改用 Compact 10.5pt，见 `SKILL.md` §3）。
 4. 生成后必须渲染目检：`bash scripts/render.sh deck.pptx qa 1400`，逐页看溢出 / 压字 /
    卡边被裁 / 尖角；复杂版面再跑 `python3 scripts/audit_layout.py deck.pptx` 做机械预检，
-   然后按 `references/workflow-qa.md` §5.2 做一轮 AI 视觉评审（越界/重叠/遮挡/过小/拥挤/不平衡）。
+   然后按 `references/workflow-qa.md` §5.2 做一轮七项 AI 视觉评审（越界/重叠/遮挡/过小/拥挤/不平衡/结构空心与装饰堆砌）。
 
 ## 许可
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""复杂版面机械预检 —— AI 视觉评审的前置步骤（V1.2）。
+"""复杂版面机械预检 —— AI 视觉评审的前置步骤（V1.2；V2.1 增 H 项组织层候选粗筛）。
 
 用法:
     python3 audit_layout.py deck.pptx [--min-body 14] [--min-cap 9]
-                              [--pad 0.26] [--marker 0.03] [--no-marker]
+                              [--pad 0.26] [--marker 0.03] [--no-marker] [--no-structure]
 
 检查项（**只报候选，结论靠看图**）:
   A 文字越界     文字墨迹越出画布 / 压页脚带（y>7.02）
@@ -14,6 +14,9 @@
   E 白卡内边距   白卡内内容距卡边 < --pad（0.26 是最小值）；另查中心在卡内却越出卡边的溢出
   F 行首标记对齐 标记中心 vs 文字首行/整块墨迹中心，两者都偏 > --marker
   G 字号分布     全本 run 字号直方图（含表格 run；人工判断「同一份 PPT 同正文字号」）
+  H 组织层候选   V2.1：粗筛「只有白卡+标题+段落」的组织层缺位候选页，并给出占非豁免页比例（参考上限 10%）。
+                 只看几何信号（内容大图/表格/原生图、大数字、正文轴线、彩色块组、圆/自由节点组），
+                 封面/章节等少字大字页豁免；识别不了的手工排版请按页序表与看图判断。
 
 已知假阳性（都是标准写法，不要为消警改组件）:
   - header() 标题框 w9.90 → x+w=10.71 触发 logo 区告警
@@ -181,6 +184,77 @@ def is_white_card(sh):
     return w > 1.2 and h > 0.7
 
 
+def structure_signals(shapes):
+    """V2.1 H 项：返回 (是否有组织层信号, 指标 dict, 豁免原因 or None)。只作粗筛候选，不判死刑。"""
+    content_pics = 0
+    has_tbl_chart = False
+    big_num_runs = 0
+    max_pt = 0.0
+    axis_lines = 0
+    node_shapes = 0
+    cblocks = 0
+    carea = 0.0
+    max_area_block = 0.0
+    total_chars = 0
+    for sh in shapes:
+        try:
+            x, y = inch(sh.left), inch(sh.top)
+            w, h = inch(sh.width), inch(sh.height)
+        except Exception:
+            continue
+        if w >= 12.5 and h >= 7.0:          # 整页背景不计
+            continue
+        st = sh.shape_type
+        if st == MSO_SHAPE_TYPE.PICTURE and w >= 1.2 and h >= 0.8 and y < 7.0:
+            content_pics += 1
+        if (getattr(sh, "has_table", False) and sh.has_table) or getattr(sh, "has_chart", False):
+            has_tbl_chart = True
+        if sh.has_text_frame:
+            for p in sh.text_frame.paragraphs:
+                for r in p.runs:
+                    t = r.text.strip()
+                    total_chars += len(t)
+                    if r.font.size and t:
+                        pt = r.font.size.pt
+                        max_pt = max(max_pt, pt)
+                        if pt >= 32 and any(ch.isdigit() for ch in r.text):
+                            big_num_runs += 1
+        if 1.10 < y < 6.95:                 # 正文区，排除页眉页脚带
+            is_line = (st == MSO_SHAPE_TYPE.LINE) or (h <= 0.035 and w >= 0.8) or (w <= 0.035 and h >= 0.8)
+            if is_line and max(w, h) >= 0.5:
+                axis_lines += 1
+            auto_nm = str(sh.auto_shape_type) if st == MSO_SHAPE_TYPE.AUTO_SHAPE else ""
+            in_bounds = not (x < -0.01 or y < -0.01 or x + w > CW + 0.01 or y + h > FOOT_Y)
+            if in_bounds and (st == MSO_SHAPE_TYPE.FREEFORM or "OVAL" in auto_nm):
+                if max(w, h) >= 0.12:
+                    node_shapes += 1
+            try:
+                if sh.fill.type == 1:
+                    hx = str(sh.fill.fore_color.rgb)
+                    if hx not in ("FFFFFF", "F3F5F8", "F2F7FC", "E7F0F8") and w > 0.08 and h > 0.06 and w * h >= 0.05:
+                        # 排除：跨出画布/页脚边界的装饰圆、页眉官方竖条、白卡上的左上角小方块标题记号（≤0.14 见方）
+                        bleed_bg = (x < -0.01 or y < -0.01 or x + w > CW + 0.01 or y + h > FOOT_Y)
+                        corner_dot = (w <= 0.14 and h <= 0.14)
+                        if not (bleed_bg or corner_dot or (x < 0.85 and w < 0.14 and h < 0.85)):
+                            cblocks += 1
+                            carea += w * h
+                            max_area_block = max(max_area_block, w * h)
+            except Exception:
+                pass
+    org = (content_pics >= 1 or has_tbl_chart or big_num_runs >= 1 or max_pt >= 48
+           or axis_lines >= 3
+           or ((cblocks >= 3 and carea >= 1.5) or max_area_block >= 4.0)
+           or node_shapes >= 3)
+    exempt = None
+    if total_chars < 45 and max_pt >= 40:
+        exempt = "少字大字页"
+    elif total_chars < 12:
+        exempt = "近空白页"
+    m = dict(pics=content_pics, tbl=has_tbl_chart, bignum=big_num_runs, maxpt=max_pt,
+             lines=axis_lines, nodes=node_shapes, cblocks=cblocks, carea=carea, chars=total_chars)
+    return org, m, exempt
+
+
 def inter(a, b):
     """两墨迹框的交集面积与各自面积"""
     ox = min(a["ix"] + a["iw"], b["ix"] + b["iw"]) - max(a["ix"], b["ix"])
@@ -199,12 +273,16 @@ def main():
     ap.add_argument("--pad", type=float, default=0.26)
     ap.add_argument("--marker", type=float, default=0.03)
     ap.add_argument("--no-marker", action="store_true")
+    ap.add_argument("--no-structure", action="store_true",
+                    help="关闭 V2.1 H 项组织层候选粗筛")
     a = ap.parse_args()
 
     prs = Presentation(a.pptx)
     cnt = Counter()
     sizes = Counter()
     tiny, bodyish = [], []
+    h_cands, h_exempt = [], []
+    n_slides = len(prs.slides)
 
     for si, slide in enumerate(prs.slides, 1):
         shapes = list(slide.shapes)
@@ -316,37 +394,48 @@ def main():
                         if sh.has_text_frame else str(sh.shape_type)
                     print(f"[E 内边距] P{si} {d:.2f}in < {th}  «{label}»")
 
+        # ---- H 组织层缺位候选（V2.1；只报候选）----
+        if not a.no_structure:
+            org, hm, hexempt = structure_signals(shapes)
+            if hexempt:
+                h_exempt.append(si)
+            elif not org:
+                h_cands.append(si)
+                cnt["H"] += 1
+                print(f"[H 组织层候选] P{si} 缺轴/带/图/表/大数字/色块组信号 "
+                      f"(字数 {hm['chars']}, 彩块 {hm['cblocks']}/{hm['carea']:.2f}in², "
+                      f"线 {hm['lines']}, 节点 {hm['nodes']})")
+
         # ---- F 行首标记对齐 ----
-        if a.no_marker:
-            continue
-        marks = []
-        for sh in shapes:
-            try:
-                x, y, w, h = inch(sh.left), inch(sh.top), inch(sh.width), inch(sh.height)
-            except Exception:
-                continue
-            if sh.has_text_frame and sh.text_frame.text.strip():
-                continue
-            if sh.shape_type == MSO_SHAPE_TYPE.PICTURE and w <= 0.60 and h <= 0.60:
-                marks.append((x, y, w, h, "pic"))
-            elif sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and \
-                    ((w <= 0.60 and h <= 0.60) or (w <= 0.14 and h <= 0.45)):
-                marks.append((x, y, w, h, "shape"))
-        for (mx, my, mw, mh, kind) in marks:
-            mcy = my + mh / 2.0
-            for _, t in texts:
-                gap = t["x"] - (mx + mw)
-                if gap < -0.05 or gap > 0.45:
+        if not a.no_marker:
+            marks = []
+            for sh in shapes:
+                try:
+                    x, y, w, h = inch(sh.left), inch(sh.top), inch(sh.width), inch(sh.height)
+                except Exception:
                     continue
-                if mcy < t["y"] - 0.10 or mcy > t["y"] + t["h"] + 0.10:
+                if sh.has_text_frame and sh.text_frame.text.strip():
                     continue
-                first = t["iy"] + 0.017 + 0.48 * t["size"] / 72.0
-                block = first + (t["n"] - 1) * t["lh"] / 2.0
-                d1, d2 = mcy - first, mcy - block
-                if abs(d1) > a.marker and abs(d2) > a.marker:
-                    cnt["F"] += 1
-                    print(f"[F 标记] P{si} {kind}@({mx:.2f},{my:.2f}) "
-                          f"Δ首行={d1:+.3f} Δ整块={d2:+.3f}  «{t['text']}»")
+                if sh.shape_type == MSO_SHAPE_TYPE.PICTURE and w <= 0.60 and h <= 0.60:
+                    marks.append((x, y, w, h, "pic"))
+                elif sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and \
+                        ((w <= 0.60 and h <= 0.60) or (w <= 0.14 and h <= 0.45)):
+                    marks.append((x, y, w, h, "shape"))
+            for (mx, my, mw, mh, kind) in marks:
+                mcy = my + mh / 2.0
+                for _, t in texts:
+                    gap = t["x"] - (mx + mw)
+                    if gap < -0.05 or gap > 0.45:
+                        continue
+                    if mcy < t["y"] - 0.10 or mcy > t["y"] + t["h"] + 0.10:
+                        continue
+                    first = t["iy"] + 0.017 + 0.48 * t["size"] / 72.0
+                    block = first + (t["n"] - 1) * t["lh"] / 2.0
+                    d1, d2 = mcy - first, mcy - block
+                    if abs(d1) > a.marker and abs(d2) > a.marker:
+                        cnt["F"] += 1
+                        print(f"[F 标记] P{si} {kind}@({mx:.2f},{my:.2f}) "
+                              f"Δ首行={d1:+.3f} Δ整块={d2:+.3f}  «{t['text']}»")
 
     # ---- D 汇总 ----
     for si, pt, txt in tiny:
@@ -354,7 +443,17 @@ def main():
         print(f"[D 过小] P{si} {pt}pt  «{txt}»")
     print("\n=== 汇总 ===")
     print(f"A 越界/压页脚 {cnt['A']} · B 重叠 {cnt['B']} · C 遮挡 {cnt['C']} · "
-          f"D 过小 {cnt['D']} · E 内边距 {cnt['E']} · F 标记 {cnt['F']}")
+          f"D 过小 {cnt['D']} · E 内边距 {cnt['E']} · F 标记 {cnt['F']} · H 组织层候选 {cnt['H']}")
+    if not a.no_structure:
+        denom = n_slides - len(h_exempt)
+        pct_all = cnt['H'] / n_slides * 100 if n_slides else 0
+        pct_denom = cnt['H'] / denom * 100 if denom else 0
+        adj = [(p, q) for p, q in zip(h_cands, h_cands[1:]) if q == p + 1]
+        print(f"H 汇总：组织层候选 {len(h_cands)}/{n_slides} 页（占全部 {pct_all:.1f}%、"
+              f"占非豁免 {denom} 页 {pct_denom:.1f}%；L1 参考上限 10%）"
+              + (f"；豁免 {len(h_exempt)} 页 {h_exempt}" if h_exempt else ""))
+        if adj:
+            print(f"H 相邻候选提醒：{adj}（相邻纯段落页建议换招式）")
     print(f"正文档（<{a.min_body}pt）run 数 {len(bodyish)}")
     print("字号分布（按字符数）：")
     for pt, n in sorted(sizes.items(), reverse=True):
