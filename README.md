@@ -3,6 +3,8 @@
 把任意 PPT / Word / PDF / 图片材料重排为中电港 CECport 品牌风格的原生可编辑 PPTX：
 咨询报告信息图风，按内容关系选版式骨架，覆盖架构 / 流程 / 数据图型与大字图片页。
 V2.1 新增**强度三档配额 + 招式卡库（61 招）+ 装饰负面清单**：不用整页模版，也避免产出全是「白卡配段落」。
+V2.2 把**第三批六页型收编进 `cec_pages.py`**（数据看板 / 环形占比 / 蜂窝生态 / 分组轨 / 雷达画像 / 日历排期），
+数据全参数化、几何按可用区现算、条数变化自动重排——固定的是组织结构，不是整页模版。
 
 ## 安装
 
@@ -29,7 +31,7 @@ V2.1 新增**强度三档配额 + 招式卡库（61 招）+ 装饰负面清单**
 
 ```
 cecport-ppt/
-├── SKILL.md                  # 入口：规范、红线、流程（V2.1）
+├── SKILL.md                  # 入口：规范、红线、流程（V2.2）
 ├── references/               # 10 篇细则：moves（招式与配额）/ design-spec / layout-grammar / page-patterns /
 │                             # diagram-grammar / svg-diagram / typography-imagery /
 │                             # replica-skeletons / noncard-fusion / workflow-qa

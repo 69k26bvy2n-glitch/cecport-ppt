@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""复杂版面机械预检 —— AI 视觉评审的前置步骤（V1.2；V2.1 增 H 项组织层候选粗筛）。
+"""复杂版面机械预检 —— AI 视觉评审的前置步骤（V1.2；V2.1 增 H 项组织层候选粗筛；V2.2 补竖轨与嵌入视频信号）。
 
 用法:
     python3 audit_layout.py deck.pptx [--min-body 14] [--min-cap 9]
@@ -23,7 +23,7 @@
   - 页码框 y6.89 h0.22 → 7.11 触发压页脚告警
   - 整页 BG 矩形同时触发 logo 区与页脚带告警
 
-H 项已知盲区（V2.1 收编六页型时发现，已补 rails 信号）:
+H 项已知盲区（V2.2 收编六页型时发现，已补 rails / MEDIA 信号）:
   - 分组轨（B7 group_rail）的圆角竖轨宽 0.05in，原 is_line 只认 ≤0.035 的发丝线，
     会把「左组名 + 右编号条目」这种结构明显的页误报成「缺组织层」。现已补
     「细长竖轨」信号（0.035 < 宽 ≤ 0.12 且高 ≥ 0.8，≥2 条即算有组织层）。
@@ -234,7 +234,7 @@ def structure_signals(shapes):
                 axis_lines += 1
             auto_nm = str(sh.auto_shape_type) if st == MSO_SHAPE_TYPE.AUTO_SHAPE else ""
             in_bounds = not (x < -0.01 or y < -0.01 or x + w > CW + 0.01 or y + h > FOOT_Y)
-            # V2.1 补：细长竖轨（分组轨 / 时间轨）。is_line 只认 ≤0.035 的发丝线，
+            # V2.2 补：细长竖轨（分组轨 / 时间轨）。is_line 只认 ≤0.035 的发丝线，
             # 0.05 宽的圆角竖轨会被漏判 —— 这是已知盲区，不是「缺组织层」。
             if in_bounds and 0.035 < w <= 0.12 and h >= 0.8:
                 rails += 1

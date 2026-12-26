@@ -17,7 +17,7 @@
   gantt_arrows     箭头甘特（时间轴带+刻度+泳道箭段+幽灵编号）原 P42
   kpi_breakdown    KPI 拆解（KPI 带三指标+四列记录卡）        原 P44
 
-V2.1 收编（2026-12-26，来源 examples/replica3_study/build_replica3.py）：
+V2.2 收编（2026-12-26，来源 examples/replica3_study/build_replica3.py）：
   dashboard_grid   数据看板（KPI 带 + 2–6 图表卡栅格）        A9
   donut_split      占比页（左 N 条解读 + 右环形占比）        A6 变体
   hex_ecosystem    六边形蜂窝生态（正六边形栅格 + 中心块）    F6
@@ -635,7 +635,7 @@ def kpi_breakdown(s, title, kicker, kpis, cols, page=None, total=None):
 
 
 # ══════════════════════════════════════════════════════════
-#  V2.1 收编 · 第三批六页型（原 examples/replica3_study/build_replica3.py）
+#  V2.2 收编 · 第三批六页型（原 examples/replica3_study/build_replica3.py）
 #  固定的是组织结构，不是坐标与文案：数据全参数化、几何按可用区现算、
 #  条数变化时栅格/轨高/行距自动重排。色参走字符串键或直接传 RGBColor。
 # ══════════════════════════════════════════════════════════
