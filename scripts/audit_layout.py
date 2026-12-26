@@ -22,6 +22,13 @@
   - header() 标题框 w9.90 → x+w=10.71 触发 logo 区告警
   - 页码框 y6.89 h0.22 → 7.11 触发压页脚告警
   - 整页 BG 矩形同时触发 logo 区与页脚带告警
+
+H 项已知盲区（V2.1 收编六页型时发现，已补 rails 信号）:
+  - 分组轨（B7 group_rail）的圆角竖轨宽 0.05in，原 is_line 只认 ≤0.035 的发丝线，
+    会把「左组名 + 右编号条目」这种结构明显的页误报成「缺组织层」。现已补
+    「细长竖轨」信号（0.035 < 宽 ≤ 0.12 且高 ≥ 0.8，≥2 条即算有组织层）。
+  - 编号小方块组（0.24 见方、彩色）面积总和常 < 1.5，cblocks 判不出来，同样靠 rails 兜底。
+  - 嵌入视频（MEDIA）原先不算内容图，会把「视频 + 白卡 + 标记」页误报成候选；现已计入 content_pics。
 """
 import argparse
 import os
@@ -191,6 +198,7 @@ def structure_signals(shapes):
     big_num_runs = 0
     max_pt = 0.0
     axis_lines = 0
+    rails = 0
     node_shapes = 0
     cblocks = 0
     carea = 0.0
@@ -205,7 +213,8 @@ def structure_signals(shapes):
         if w >= 12.5 and h >= 7.0:          # 整页背景不计
             continue
         st = sh.shape_type
-        if st == MSO_SHAPE_TYPE.PICTURE and w >= 1.2 and h >= 0.8 and y < 7.0:
+        if st in (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.MEDIA) \
+                and w >= 1.2 and h >= 0.8 and y < 7.0:
             content_pics += 1
         if (getattr(sh, "has_table", False) and sh.has_table) or getattr(sh, "has_chart", False):
             has_tbl_chart = True
@@ -225,6 +234,10 @@ def structure_signals(shapes):
                 axis_lines += 1
             auto_nm = str(sh.auto_shape_type) if st == MSO_SHAPE_TYPE.AUTO_SHAPE else ""
             in_bounds = not (x < -0.01 or y < -0.01 or x + w > CW + 0.01 or y + h > FOOT_Y)
+            # V2.1 补：细长竖轨（分组轨 / 时间轨）。is_line 只认 ≤0.035 的发丝线，
+            # 0.05 宽的圆角竖轨会被漏判 —— 这是已知盲区，不是「缺组织层」。
+            if in_bounds and 0.035 < w <= 0.12 and h >= 0.8:
+                rails += 1
             if in_bounds and (st == MSO_SHAPE_TYPE.FREEFORM or "OVAL" in auto_nm):
                 if max(w, h) >= 0.12:
                     node_shapes += 1
@@ -243,6 +256,7 @@ def structure_signals(shapes):
                 pass
     org = (content_pics >= 1 or has_tbl_chart or big_num_runs >= 1 or max_pt >= 48
            or axis_lines >= 3
+           or rails >= 2
            or ((cblocks >= 3 and carea >= 1.5) or max_area_block >= 4.0)
            or node_shapes >= 3)
     exempt = None
@@ -251,7 +265,8 @@ def structure_signals(shapes):
     elif total_chars < 12:
         exempt = "近空白页"
     m = dict(pics=content_pics, tbl=has_tbl_chart, bignum=big_num_runs, maxpt=max_pt,
-             lines=axis_lines, nodes=node_shapes, cblocks=cblocks, carea=carea, chars=total_chars)
+             lines=axis_lines, rails=rails, nodes=node_shapes, cblocks=cblocks,
+             carea=carea, chars=total_chars)
     return org, m, exempt
 
 
@@ -404,7 +419,7 @@ def main():
                 cnt["H"] += 1
                 print(f"[H 组织层候选] P{si} 缺轴/带/图/表/大数字/色块组信号 "
                       f"(字数 {hm['chars']}, 彩块 {hm['cblocks']}/{hm['carea']:.2f}in², "
-                      f"线 {hm['lines']}, 节点 {hm['nodes']})")
+                      f"线 {hm['lines']}, 竖轨 {hm['rails']}, 节点 {hm['nodes']})")
 
         # ---- F 行首标记对齐 ----
         if not a.no_marker:

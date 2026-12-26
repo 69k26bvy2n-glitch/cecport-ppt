@@ -37,7 +37,7 @@ cecport-ppt/
 │   ├── cec_lib.py            # 组件库：画布常量、header/footer、**分区衬底单元**（card / card_head /
 │   │                         # card_in / img_card / card_bg_image）、rpoly 圆角多边形、
 │   │                         # img_cover、原生 table()、字号与量宽 tw()
-│   ├── cec_pages.py          # 八个参数化复刻页型（战略屋/公式树/KISS/尖顶柱/双鱼骨/行为公式/箭头甘特/KPI 拆解）
+│   ├── cec_pages.py          # 14 个参数化页型（战略屋/公式树/KISS/尖顶柱/双鱼骨/行为公式/箭头甘特/KPI 拆解 + 数据看板/环形占比/蜂窝生态/分组轨/雷达画像/日历排期）
 │   ├── cec_svg.py            # SVG → PowerPoint 原生形状
 │   ├── cec_diagram_svg.py    # 鱼骨 / 飞轮 / 桑基 / 漏斗 SVG 生成
 │   ├── audit_layout.py       # 复杂版面机械预检（越界/重叠/遮挡/字号/内边距/标记/字号分布/H 组织层候选）
