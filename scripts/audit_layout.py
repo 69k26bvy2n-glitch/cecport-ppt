@@ -172,20 +172,76 @@ def _is_pageno(txt):
     return bool(re.fullmatch(r"\s*\d+\s*/\s*\d+\s*", txt.replace("/", " / ")))
 
 
-def is_solid(sh):
+def fill_hexes(sh):
+    """(是否不透明填充, 颜色 hex 列表)。实底返回 1 个；渐变返回全部 stop。
+    V2.2 起允许同色系明度渐变 —— 渐变块对审计不能隐形：遮挡判定、彩块信号、卡片识别都要认它，
+    否则渐变页会被误报成「缺组织层」，渐变卡也会漏掉内边距检查。"""
     try:
-        return sh.fill.type == 1
+        ft = sh.fill.type
     except Exception:
+        return False, []
+    if ft == 1:                                    # MSO_FILL.SOLID
+        try:
+            return True, [str(sh.fill.fore_color.rgb)]
+        except Exception:
+            return True, []
+    if ft == 3:                                    # MSO_FILL.GRADIENT
+        out = []
+        try:
+            for st in sh.fill.gradient_stops:
+                try:
+                    out.append(str(st.color.rgb))
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return True, out
+    return False, []
+
+
+def _hue_sat(hx):
+    """(色相 0–360, HSV 饱和度 0–1)，输入 6 位 hex。"""
+    try:
+        r, g, b = (int(hx[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    except Exception:
+        return 0.0, 0.0
+    mx, mn = max(r, g, b), min(r, g, b)
+    d = mx - mn
+    if d == 0:
+        h = 0.0
+    elif mx == r:
+        h = (60 * ((g - b) / d)) % 360
+    elif mx == g:
+        h = 60 * ((b - r) / d) + 120
+    else:
+        h = 60 * ((r - g) / d) + 240
+    return h, (d / mx if mx else 0.0)
+
+
+def is_decor_gradient(hxs):
+    """跨色相渐变（蓝→橙官方装饰线）不承担内容组织，不计入 H 项组织层信号 ——
+    否则一页只有几根装饰渐变线，就会把「缺组织层」的真问题盖掉。
+    同色系明度渐变（V2.2 允许的内容块）照常计入。"""
+    if len(hxs) < 2:
         return False
+    chroma = [(h, s) for h, s in (_hue_sat(x) for x in hxs) if s >= 0.08]
+    for i in range(len(chroma) - 1):
+        dh = abs(chroma[i][0] - chroma[i + 1][0]); dh = min(dh, 360 - dh)
+        if dh > 12:
+            return True
+    return False
+
+
+def is_filled(sh):
+    """实底或渐变 —— 都是不透明填充，都会遮挡文字（V2.2 起渐变也算）。"""
+    return fill_hexes(sh)[0]
 
 
 def is_white_card(sh):
     if sh.shape_type != MSO_SHAPE_TYPE.AUTO_SHAPE:
         return False
-    try:
-        if sh.fill.type != 1 or str(sh.fill.fore_color.rgb) != "FFFFFF":
-            return False
-    except Exception:
+    ok, hxs = fill_hexes(sh)
+    if not ok or "FFFFFF" not in hxs:      # 白→浅蓝这类渐变卡仍按白卡查内边距
         return False
     w, h = inch(sh.width), inch(sh.height)
     return w > 1.2 and h > 0.7
@@ -242,16 +298,17 @@ def structure_signals(shapes):
                 if max(w, h) >= 0.12:
                     node_shapes += 1
             try:
-                if sh.fill.type == 1:
-                    hx = str(sh.fill.fore_color.rgb)
-                    if hx not in ("FFFFFF", "F3F5F8", "F2F7FC", "E7F0F8") and w > 0.08 and h > 0.06 and w * h >= 0.05:
-                        # 排除：跨出画布/页脚边界的装饰圆、页眉官方竖条、白卡上的左上角小方块标题记号（≤0.14 见方）
-                        bleed_bg = (x < -0.01 or y < -0.01 or x + w > CW + 0.01 or y + h > FOOT_Y)
-                        corner_dot = (w <= 0.14 and h <= 0.14)
-                        if not (bleed_bg or corner_dot or (x < 0.85 and w < 0.14 and h < 0.85)):
-                            cblocks += 1
-                            carea += w * h
-                            max_area_block = max(max_area_block, w * h)
+                ok, hxs = fill_hexes(sh)
+                if ok and hxs and not is_decor_gradient(hxs) \
+                        and any(hx not in ("FFFFFF", "F3F5F8", "F2F7FC", "E7F0F8") for hx in hxs) \
+                        and w > 0.08 and h > 0.06 and w * h >= 0.05:
+                    # 排除：跨出画布/页脚边界的装饰圆、页眉官方竖条、白卡上的左上角小方块标题记号（≤0.14 见方）
+                    bleed_bg = (x < -0.01 or y < -0.01 or x + w > CW + 0.01 or y + h > FOOT_Y)
+                    corner_dot = (w <= 0.14 and h <= 0.14)
+                    if not (bleed_bg or corner_dot or (x < 0.85 and w < 0.14 and h < 0.85)):
+                        cblocks += 1
+                        carea += w * h
+                        max_area_block = max(max_area_block, w * h)
             except Exception:
                 pass
     org = (content_pics >= 1 or has_tbl_chart or big_num_runs >= 1 or max_pt >= 48
@@ -348,7 +405,7 @@ def main():
                 s2 = shapes[zj]
                 if s2.shape_type == MSO_SHAPE_TYPE.PICTURE:
                     pass
-                elif s2.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and is_solid(s2):
+                elif s2.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and is_filled(s2):
                     pass
                 else:
                     continue

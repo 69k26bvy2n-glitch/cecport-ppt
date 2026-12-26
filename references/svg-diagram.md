@@ -216,7 +216,7 @@ D2 图按 `ratio = viewBox宽/高` 等比 fit 进白卡内的可用框，居中�
 |---|---|
 | `use` 引用 | 解析 `href` / `xlink:href`，按 `use` 的 x/y 与 transform 递归展开被引用元素 |
 | `clipPath` 裁剪 | `clip-path` 已加入 `_STYLE_KEYS`（**必须继承**，D3 写在父 `<g>` 上）。取裁剪区 bbox，Liang-Barsky 逐段裁；**完全在内的图元原样保留贝塞尔**，只有跨界时才离散成折线 |
-| 渐变降级 | `fill/stroke="url(#grad)"` 取首个 `stop-color` 落纯色——品牌铁律禁渐变，这是刻意的降级不是缺陷 |
+| 渐变降级 | `fill/stroke="url(#grad)"` 取首个 `stop-color` 落纯色——SVG 侧不渲染渐变（技术限制，不是品牌禁令）；需要同色明度渐变时改用 PPT 原生形状 + `cec_lib.tone_gradient` |
 | **文字旋转** | 从矩阵取 `atan2(b,a)`。SVG 绕锚点转、PowerPoint 绕框中心转，**必须按锚点补偿中心位置**再设 `rotation`，否则圆周标签会整体偏移 |
 
 开放路径不填黑：`_has_fill` 按**当前图元**的 fc 判定（不是跨形状累积），落 `a:path fill="none"`。

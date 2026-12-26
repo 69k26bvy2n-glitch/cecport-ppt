@@ -312,7 +312,8 @@ def _is_bg(el, vw, vh, vx, vy):
 
 # ---------- 渐变降级 / clipPath 裁剪 ----------
 def _resolve_paint(v, idmap):
-    """url(#grad) → 首个 stop 颜色。品牌铁律禁渐变，一律降级纯色。"""
+    """url(#grad) → 首个 stop 颜色。SVG 侧不渲染渐变（技术限制），一律降级纯色；
+    需要同色明度渐变请改用 PPT 原生形状 + cec_lib.tone_gradient。"""
     if not v or 'url(' not in v: return v
     g = idmap.get(_ref_id(v))
     if g is None: return None

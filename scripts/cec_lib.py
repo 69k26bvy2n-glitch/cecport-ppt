@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """中电港 · 咨询报告信息图风 —— 原生可编辑 PPTX 组件库
-着色规则：形状一律纯色（蓝阶 NAVY/BLUE/SKY + 橙 ORANGE）；
-渐变只用于蓝→橙装饰细线（set_gradient），形状不做自身渐变、不与色阶叠加。
+着色规则：形状默认纯色（蓝阶 NAVY/BLUE/SKY/MIST + 橙 ORANGE）；
+V2.2 起允许「同色系不同明度」渐变（tone_gradient，内置合规校验，不合规直接抛错）：
+两端色相差 ≤12°、明度差 L* 2–35（弱渐变允许，>35 会读成两个色块），禁跨色相（蓝↔橙）、禁橙色向下压暗；
+set_gradient 仍只服务页眉那根官方蓝→橙细竖线。
 中文排版：段落开启避头尾（eaLnBrk）+ 标点悬挂（hangingPunct），run 标 zh-CN；
 不写 presentation 级 kinsoku 表（PowerPoint 对自注字符表校验严格易触发修复，
 内置中文规则已覆盖常用标点）。"""
@@ -154,7 +156,8 @@ def mark_y(y, size, d, **kw):
     return ink_ctr(y, size, **kw) - d / 2.0
 
 def set_gradient(shape, c1, c2, angle=0):
-    """仅用于装饰细线（蓝→橙），不要给色块/形状用"""
+    """仅用于官方蓝→橙装饰细线（页眉竖线、价值卡短线），不要给色块/形状用；
+    色块要渐变走 tone_gradient（V2.2 用户改规：可以用渐变，但必须同色不同明度）。"""
     spPr = shape._element.spPr
     for tag in ("a:noFill", "a:solidFill", "a:gradFill", "a:blipFill",
                 "a:pattFill", "a:grpFill"):
@@ -173,9 +176,75 @@ def set_gradient(shape, c1, c2, angle=0):
         eff = spPr.find(qn("a:effectLst"))
         (eff.addprevious(grad) if eff is not None else spPr.append(grad))
 
+# ---------- 同色系明度渐变（V2.2 用户改规） ----------
+def _rgb(col):
+    s = str(col)
+    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+
+def lstar(col):
+    """CIE L* 感知明度（0–100）。渐变两端的明度差按它量，不按 RGB 差。"""
+    r, g, b = _rgb(col)
+    def _lin(c):
+        c /= 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    Y = 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+    return 116 * (Y ** (1 / 3)) - 16 if Y > 0.008856 else 903.3 * Y
+
+def hue_sat(col):
+    """(色相 0–360, HSV 饱和度 0–1)。"""
+    r, g, b = (v / 255.0 for v in _rgb(col))
+    mx, mn = max(r, g, b), min(r, g, b)
+    d = mx - mn
+    if d == 0:
+        h = 0.0
+    elif mx == r:
+        h = (60 * ((g - b) / d)) % 360
+    elif mx == g:
+        h = 60 * ((b - r) / d) + 120
+    else:
+        h = 60 * ((r - g) / d) + 240
+    return h, (d / mx if mx else 0.0)
+
+def tone_gradient(shape, c1, c2, angle=90, dmin=2, dmax=35):
+    """同色系明度渐变 —— V2.2 用户改规：可以用渐变，但必须同色不同明度。
+    不合规直接抛错，不静默降级成纯色：规则要能挡住人，不靠事后看图。
+      1. 禁跨色相：两端都有彩度（饱和度 ≥0.08）且色相差 >12° → 抛错（蓝↔橙）；
+         一端接近无彩色（白/极浅灰）时视为「该色淡出到白」，只查明度。
+      2. 明度差（L*）必须落在 2–35：<2 等于没做（两端同色，直接用纯色），
+         >35 会被读成两个色块（等于假色阶）。**弱渐变是允许的** ——
+         刘总述职稿 P22 的蓝 0057C8→0B63D2 只有 ΔL* 4.1、橙 E86F0B→F5932A 只有 9.4，
+         那种「同色轻微提亮」正是这套风格的常用手法，不要因为"太弱"就否掉。
+      3. 橙色只许向上变浅：c2 比 c1 暗且任一端落在橙区 → 抛错（橙不压暗）。
+    官方页眉那根蓝→橙细竖线是唯一跨色相例外，走 set_gradient。
+    注意：python-pptx 的 shape.fill 是 lazyproperty —— 同进程内先读过 .fill 再调本函数，
+    shape.fill 会读到缓存的旧值；要读回填充请重开文件，或直接读 shape._element.spPr。"""
+    h1, s1 = hue_sat(c1); h2, s2 = hue_sat(c2)
+    if s1 >= 0.08 and s2 >= 0.08:
+        dh = abs(h1 - h2); dh = min(dh, 360 - dh)
+        if dh > 12:
+            raise ValueError(f"跨色相渐变被禁（色相差 {dh:.0f}°）：{c1} → {c2}。"
+                             f"蓝↔橙、蓝↔暖灰都不允许；页眉蓝→橙细线请用 set_gradient。")
+    dl = abs(lstar(c1) - lstar(c2))
+    if dl < dmin or dl > dmax:
+        why = "太弱看不出渐变（不如纯色）" if dl < dmin else "太强会被读成两个色块（等于假色阶）"
+        raise ValueError(f"明度差 {dl:.1f}（L*）不在 {dmin}–{dmax} 区间：{c1} → {c2}。{why}。")
+    if any(12 <= h <= 48 and s >= 0.5 for h, s in ((h1, s1), (h2, s2))) and lstar(c2) < lstar(c1):
+        raise ValueError(f"橙色只许向上变浅、不许压暗：{c1} → {c2}。")
+    return set_gradient(shape, c1, c2, angle=angle)
+
 def fill_alpha(shape, pct):
-    c = shape._element.spPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
-    if c is not None:
+    """整体不透明度（pct 为百分比）。实底改 solidFill 的 alpha；
+    渐变（V2.2 起允许）改每个 stop 的 alpha，避免「渐变块一压透明就崩」。"""
+    spPr = shape._element.spPr
+    sf = spPr.find(qn("a:solidFill"))
+    if sf is not None:
+        targets = [sf.find(qn("a:srgbClr"))]
+    else:
+        gf = spPr.find(qn("a:gradFill"))
+        targets = [] if gf is None else [gs.find(qn("a:srgbClr")) for gs in gf.findall(qn("a:gs"))]
+    for c in targets:
+        if c is None:
+            continue
         for a in c.findall(qn("a:alpha")): c.remove(a)
         c.append(c.makeelement(qn("a:alpha"), {"val": str(int(pct * 1000))}))
 
